@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Sneaker Boss MX</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body{background:#0b0b0b;color:white;font-family:Arial;padding:10px}
+.hidden{display:none}
+button{padding:6px 10px;background:gold;border:none;font-weight:bold;cursor:pointer}
+.danger{background:#a00;color:white}
+table{width:100%;border-collapse:collapse;margin-top:10px}
+td,th{border:1px solid #444;padding:6px;text-align:center}
+th{background:#111}
+select,input{padding:6px;margin:4px}
+img{border-radius:6px}
+canvas{background:#111;border-radius:10px;padding:10px}
+hr{border:1px solid #333;margin:20px 0}
+</style>
+</head>
+
+<body>
+
+<h2 id="titulo">LOGIN</h2>
+
+<div id="login">
+  <select id="usuario">
+    <option>Diego</option>
+    <option>Jairo</option>
+    <option>Alma</option>
+  </select><br><br>
+  <button id="btnEntrar">ENTRAR</button>
+</div>
+
+<div id="app" class="hidden">
+
+<h3>👟 Agregar Tenis</h3>
+<input id="modelo" placeholder="Modelo">
+
+<select id="genero">
+  <option value="">Género</option>
+  <option>Dama</option>
+  <option>Caballero</option>
+</select>
+
+<select id="tallaSelect"></select>
+
+<input type="file" id="foto" accept="image/*"><br>
+<input id="pc" type="number" placeholder="Precio compra">
+<input id="pv" type="number" placeholder="Precio venta">
+<input id="stock" type="number" placeholder="Stock inicial"><br>
+<button id="btnAgregar">AGREGAR</button>
+
+<hr>
+
+<h3>📦 Resurtido de Tenis</h3>
+<select id="resurtidoModelo"></select>
+<input id="resurtidoCantidad" type="number" placeholder="Cantidad">
+<button id="btnResurtir">RESURTIR</button>
+
+<hr>
+
+<h3>📦 Inventario</h3>
+<table id="tabla"></table>
+
+<hr>
+
+<h3>📈 Gráfica de Ventas</h3>
+<select id="tipoGrafica">
+  <option value="diario">Diario</option>
+  <option value="semanal">Semanal</option>
+  <option value="mensual">Mensual</option>
+</select>
+<canvas id="graficaVentas"></canvas>
+
+<hr>
+
+<h3>🧾 Corte de Caja por Usuario</h3>
+<table id="corteTabla"></table>
+
+</div>
+
+<script>
+// ================== DATOS ==================
+let usuarioActual="";
+let inventario=JSON.parse(localStorage.getItem("inv"))||[];
+let ventas=JSON.parse(localStorage.getItem("ventas"))||[];
+
+const tallasPorGenero={
+  Dama:[22.5,23.5,24,25],
+  Caballero:[25,26,26.5,27.5,28,29,30]
+};
+
+// ================== EVENTOS ==================
+btnEntrar.addEventListener("click", entrar);
+btnAgregar.addEventListener("click", agregar);
+btnResurtir.addEventListener("click", resurtir);
+tipoGrafica.addEventListener("change", actualizarGrafica);
+
+genero.addEventListener("change",()=>{
+  tallaSelect.innerHTML="";
+  tallasPorGenero[genero.value]?.forEach(t=>{
+    tallaSelect.innerHTML+=`<option value="${t}">${t}</option>`;
+  });
+});
+
+// ================== FUNCIONES ==================
+function entrar(){
+  usuarioActual=usuario.value;
+  login.classList.add("hidden");
+  app.classList.remove("hidden");
+  titulo.innerText="Sneaker Boss MX";
+  render();
+  actualizarGrafica();
+  corteCaja();
+}
+
+function agregar(){
+  if(!foto.files[0]) return alert("Falta la foto");
+  let reader=new FileReader();
+  reader.onload=()=>{
+    inventario.push({
+      modelo:modelo.value,
+      genero:genero.value,
+      talla:tallaSelect.value,
+      stock:+stock.value,
+      pc:+pc.value,
+      pv:+pv.value,
+      foto:reader.result
+    });
+    guardar();
+    render();
+  };
+  reader.readAsDataURL(foto.files[0]);
+}
+
+function resurtir(){
+  let i=resurtidoModelo.value;
+  let cantidad=+resurtidoCantidad.value;
+  if(i===""||cantidad<=0) return alert("Selecciona modelo y cantidad válida");
+  inventario[i].stock+=cantidad;
+  guardar();
+  render();
+}
+
+function vender(i){
+  if(inventario[i].stock<=0) return alert("Sin stock");
+  inventario[i].stock--;
+  ventas.push({
+    modelo:inventario[i].modelo,
+    usuario:usuarioActual,
+    fecha:new Date(),
+    ganancia:inventario[i].pv-inventario[i].pc
+  });
+  guardar();
+  render();
+  actualizarGrafica();
+  corteCaja();
+}
+
+function render(){
+  tabla.innerHTML="<tr><th>Foto</th><th>Modelo</th><th>Talla</th><th>Stock</th><th>Vender</th></tr>";
+  resurtidoModelo.innerHTML="";
+
+  inventario.forEach((x,i)=>{
+    tabla.innerHTML+=`
+      <tr>
+        <td><img src="${x.foto}" width="50"></td>
+        <td>${x.modelo}</td>
+        <td>${x.talla}</td>
+        <td>${x.stock}</td>
+        <td><button onclick="vender(${i})">Vender</button></td>
+      </tr>`;
+    resurtidoModelo.innerHTML+=`<option value="${i}">${x.modelo} | ${x.talla}</option>`;
+  });
+}
+
+let chart;
+function actualizarGrafica(){
+  let tipo=tipoGrafica.value;
+  let datos={};
+
+  ventas.forEach(v=>{
+    let d=new Date(v.fecha);
+    let key="";
+    if(tipo==="diario") key=d.toLocaleDateString();
+    if(tipo==="semanal") key="Semana "+getWeek(d);
+    if(tipo==="mensual") key=(d.getMonth()+1)+"/"+d.getFullYear();
+    datos[key]=(datos[key]||0)+v.ganancia;
+  });
+
+  if(chart) chart.destroy();
+  chart=new Chart(graficaVentas,{
+    type:"bar",
+    data:{
+      labels:Object.keys(datos),
+      datasets:[{label:"Ganancia",data:Object.values(datos)}]
+    }
+  });
+}
+
+function getWeek(d){
+  d=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));
+  let y=new Date(Date.UTC(d.getUTCFullYear(),0,1));
+  return Math.ceil((((d-y)/86400000)+1)/7);
+}
+
+function corteCaja(){
+  let resumen={};
+  ventas.forEach(v=>{
+    if(!resumen[v.usuario]) resumen[v.usuario]={pares:0,ganancia:0};
+    resumen[v.usuario].pares++;
+    resumen[v.usuario].ganancia+=v.ganancia;
+  });
+
+  corteTabla.innerHTML="<tr><th>Usuario</th><th>Pares</th><th>Ganancia</th></tr>";
+  for(let u in resumen){
+    corteTabla.innerHTML+=`
+      <tr>
+        <td>${u}</td>
+        <td>${resumen[u].pares}</td>
+        <td>$${resumen[u].ganancia}</td>
+      </tr>`;
+  }
+}
+
+function guardar(){
+  localStorage.setItem("inv",JSON.stringify(inventario));
+  localStorage.setItem("ventas",JSON.stringify(ventas));
+}
+</script>
+
+</body>
+</html>
